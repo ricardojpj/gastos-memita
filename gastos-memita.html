@@ -130,29 +130,59 @@
     </table>
   </div>
 
-  <p class="disc">Las imágenes de los depósitos se guardan en la carpeta <b>depositos/</b> junto a este archivo.</p>
+  <p class="disc">Los gastos se guardan en la nube (Firebase) y se sincronizan en tiempo real en todos los dispositivos.</p>
 </div>
 
 <div class="lb" id="lb" onclick="this.classList.remove('open')"><img id="lbImg" src="" alt=""></div>
 
-<script>
-// ===== DATOS SEMILLA (gastos ya registrados por mí) =====
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, setDoc, getDocs, query, orderBy }
+  from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAkSwmC3Uxwi_XWsl1lSHVepcgVWve8mtM",
+  authDomain: "gastos-memita.firebaseapp.com",
+  projectId: "gastos-memita",
+  storageBucket: "gastos-memita.firebasestorage.app",
+  messagingSenderId: "250353352125",
+  appId: "1:250353352125:web:f5cc3e172099e7bd1866d4"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const col = collection(db, "gastos");
+
+// ===== GASTOS SEMILLA (se suben a Firestore la primera vez) =====
 const seed = [
-  {estado:'pagado', fecha:'2026-12-26', categoria:'Lectura de resultados', detalle:'Pago para agendar la lectura de resultados de los chequeos de la Memita', monto:35, moneda:'S/', pedidoPor:'Jimena', vet:'Clínica Veterinaria Neurokivet SAC (RUC 20605996192)', metodo:'Transferencia BCP · Op. 01451577', img:'depositos/2026-12-26_neurokivet_35.png'},
-  {estado:'pagado', fecha:'2026-12-26', categoria:'Medicinas y consulta', detalle:'Medicinas y consulta de la Memita', monto:310.40, moneda:'S/', pedidoPor:'Jimena', vet:'Vet de Jimena', metodo:'Yape/Plin · Op. 1842173', img:'depositos/2026-12-26_yape_310_40_op1842173.png'},
+  {orden:1, estado:'pagado', fecha:'2026-12-26', categoria:'Lectura de resultados', detalle:'Pago para agendar la lectura de resultados de los chequeos de la Memita', monto:35, moneda:'S/', pedidoPor:'Jimena', vet:'Clínica Veterinaria Neurokivet SAC (RUC 20605996192)', metodo:'Transferencia BCP · Op. 01451577', img:'depositos/2026-12-26_neurokivet_35.png'},
+  {orden:2, estado:'pagado', fecha:'2026-12-26', categoria:'Medicinas y consulta', detalle:'Medicinas y consulta de la Memita', monto:310.40, moneda:'S/', pedidoPor:'Jimena', vet:'Vet de Jimena', metodo:'Yape/Plin · Op. 1842173', img:'depositos/2026-12-26_yape_310_40_op1842173.png'},
 ];
 
-// ===== CARGA: semilla + lo guardado en el navegador =====
-const KEY='gastosMemita';
-let extra = JSON.parse(localStorage.getItem(KEY) || '[]');
-let gastos = [...seed, ...extra];
+let gastos = []; // [{id, ...datos}]
 
-function guardar(){ localStorage.setItem(KEY, JSON.stringify(extra)); }
+// Migración: si la colección está vacía, subir la semilla una sola vez
+async function initSeed(){
+  const snap = await getDocs(col);
+  if(snap.empty){
+    for(const g of seed){ await addDoc(col, {...g, creado: Date.now()}); }
+  }
+}
+
+// ===== ESCUCHA EN TIEMPO REAL =====
+function escuchar(){
+  const q = query(col, orderBy('creado','asc'));
+  onSnapshot(q, snap=>{
+    gastos = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    render();
+  }, err=>{
+    document.getElementById('cuerpo').innerHTML=
+      `<tr><td colspan="11" style="color:#f5a742;padding:20px">No se pudo conectar a la base de datos. Revisa las reglas de Firestore. (${err.code})</td></tr>`;
+  });
+}
 
 // ===== RENDER =====
 function fmt(n){return n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function render(){
-  gastos=[...seed,...extra];
   const tb=document.getElementById('cuerpo');
   tb.innerHTML='';
   let paidPen=0, pendPen=0, paidUsd=0, pendUsd=0;
@@ -165,12 +195,9 @@ function render(){
       ? '<span class="badge b-paid">Pagado</span>'
       : '<span class="badge b-pend">Pendiente</span>';
     const img = g.img
-      ? `<img class="thumb" src="${g.img}" alt="depósito" onclick="zoom('${g.img}')">`
+      ? `<img class="thumb" src="${g.img}" alt="depósito" data-src="${g.img}">`
       : '<div class="no-img">sin<br>imagen</div>';
     const cat = g.categoria ? `<span class="cat">${g.categoria}</span>` : '—';
-    // solo los agregados por el usuario se pueden borrar (índice en 'extra')
-    const extraIdx = i - seed.length;
-    const delBtn = extraIdx>=0 ? `<button class="del" title="Eliminar" onclick="borrar(${extraIdx})">✕</button>` : '';
     tr.innerHTML=`
       <td>${i+1}</td>
       <td>${badge}</td>
@@ -182,13 +209,16 @@ function render(){
       <td>${g.vet||'—'}</td>
       <td>${g.metodo||'—'}</td>
       <td>${img}</td>
-      <td>${delBtn}</td>`;
+      <td><button class="del" title="Eliminar" data-id="${g.id}">✕</button></td>`;
     tb.appendChild(tr);
   });
   document.getElementById('tPaidPen').textContent='S/ '+fmt(paidPen)+(paidUsd?`  ·  $${fmt(paidUsd)}`:'');
   document.getElementById('tPendPen').textContent='S/ '+fmt(pendPen)+(pendUsd?`  ·  $${fmt(pendUsd)}`:'');
   document.getElementById('tCount').textContent=gastos.length;
   document.getElementById('tLast').textContent=gastos.length?gastos[gastos.length-1].fecha:'—';
+  // enlazar acciones
+  tb.querySelectorAll('.thumb').forEach(el=>el.onclick=()=>zoom(el.dataset.src));
+  tb.querySelectorAll('.del').forEach(el=>el.onclick=()=>borrar(el.dataset.id));
 }
 
 // ===== IMAGEN: previsualizar y convertir a base64 =====
@@ -196,13 +226,17 @@ let imgData='';
 function previewImg(e){
   const file=e.target.files[0];
   if(!file){imgData='';document.getElementById('i-preview').style.display='none';return;}
+  if(file.size > 700*1024){
+    alert('La imagen pesa más de 700 KB. Usa una más liviana o una captura recortada (la base de datos limita a 1 MB por gasto).');
+    e.target.value=''; return;
+  }
   const r=new FileReader();
   r.onload=ev=>{imgData=ev.target.result;const p=document.getElementById('i-preview');p.src=imgData;p.style.display='block';};
   r.readAsDataURL(file);
 }
 
-// ===== AGREGAR GASTO =====
-function agregarGasto(){
+// ===== AGREGAR GASTO (a Firestore) =====
+async function agregarGasto(){
   const monto=document.getElementById('i-monto').value;
   const detalle=document.getElementById('i-detalle').value.trim();
   if(!monto || !detalle){ alert('Ingresa al menos el detalle y el monto.'); return; }
@@ -216,10 +250,11 @@ function agregarGasto(){
     pedidoPor:document.getElementById('i-pedidoPor').value.trim(),
     vet:document.getElementById('i-vet').value.trim(),
     metodo:document.getElementById('i-metodo').value.trim(),
-    img:imgData
+    img:imgData,
+    creado: Date.now()
   };
-  extra.push(g);
-  guardar(); render(); limpiar();
+  try{ await addDoc(col, g); limpiar(); }
+  catch(err){ alert('No se pudo guardar: '+err.message); }
 }
 function limpiar(){
   ['i-categoria','i-detalle','i-monto','i-pedidoPor','i-vet','i-metodo'].forEach(id=>document.getElementById(id).value='');
@@ -227,18 +262,26 @@ function limpiar(){
   imgData='';
   document.getElementById('i-preview').style.display='none';
 }
-function borrar(idx){
-  if(confirm('¿Eliminar este gasto?')){ extra.splice(idx,1); guardar(); render(); }
+async function borrar(id){
+  if(confirm('¿Eliminar este gasto?')){ try{ await deleteDoc(doc(db,'gastos',id)); }catch(err){ alert('No se pudo eliminar: '+err.message); } }
 }
 function exportar(){
-  const blob=new Blob([JSON.stringify(extra,null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify(gastos,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   a.download='gastos-memita-backup.json';a.click();
 }
 function zoom(src){const lb=document.getElementById('lb');document.getElementById('lbImg').src=src;lb.classList.add('open');}
+
+// exponer al HTML (onclick de los botones del formulario)
+window.agregarGasto=agregarGasto;
+window.exportar=exportar;
+window.previewImg=previewImg;
+
 // fecha de hoy por defecto
 document.getElementById('i-fecha').value=new Date().toISOString().slice(0,10);
-render();
+
+// arrancar
+(async()=>{ await initSeed(); escuchar(); })();
 </script>
 </body>
 </html>
