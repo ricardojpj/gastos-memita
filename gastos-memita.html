@@ -62,9 +62,28 @@
   .btn-sec{background:transparent;border:1px solid var(--line);color:var(--muted);margin-left:8px}
   .del{background:transparent;border:none;color:var(--pend);cursor:pointer;font-size:16px;opacity:.6}
   .del:hover{opacity:1}
+  /* Loader */
+  #loader{position:fixed;inset:0;background:rgba(13,16,20,.92);z-index:80;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:22px;
+    transition:opacity .4s;backdrop-filter:blur(3px)}
+  #loader.hide{opacity:0;pointer-events:none}
+  .spin{width:72px;height:72px;border-radius:50%;
+    border:6px solid rgba(255,143,179,.18);border-top-color:var(--accent);
+    animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .loader-txt{color:var(--txt);font-size:16px;font-weight:600;letter-spacing:.3px}
+  .loader-sub{color:var(--muted);font-size:13px;margin-top:-10px}
+  .paw{font-size:30px;animation:bob 1.2s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 </style>
 </head>
 <body>
+<div id="loader">
+  <div class="paw">🐾</div>
+  <div class="spin"></div>
+  <div class="loader-txt">Cargando gastos de la Memita…</div>
+  <div class="loader-sub">Conectando con la nube</div>
+</div>
 <div class="wrap">
   <header>
     <div style="font-size:34px">🐾</div>
@@ -169,12 +188,15 @@ async function initSeed(){
 }
 
 // ===== ESCUCHA EN TIEMPO REAL =====
+function ocultarLoader(){ const l=document.getElementById('loader'); if(l) l.classList.add('hide'); }
 function escuchar(){
   const q = query(col, orderBy('creado','asc'));
   onSnapshot(q, snap=>{
     gastos = snap.docs.map(d=>({id:d.id, ...d.data()}));
     render();
+    ocultarLoader();
   }, err=>{
+    ocultarLoader();
     document.getElementById('cuerpo').innerHTML=
       `<tr><td colspan="11" style="color:#f5a742;padding:20px">No se pudo conectar a la base de datos. Revisa las reglas de Firestore. (${err.code})</td></tr>`;
   });
@@ -282,6 +304,8 @@ document.getElementById('i-fecha').value=new Date().toISOString().slice(0,10);
 
 // arrancar
 (async()=>{ await initSeed(); escuchar(); })();
+// respaldo: ocultar loader si tarda más de 12s
+setTimeout(ocultarLoader, 12000);
 </script>
 </body>
 </html>
