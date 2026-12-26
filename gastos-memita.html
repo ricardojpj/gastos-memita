@@ -284,8 +284,15 @@ function limpiar(){
   imgData='';
   document.getElementById('i-preview').style.display='none';
 }
+const PIN_ELIMINAR = "1234"; // PIN requerido para borrar un gasto
 async function borrar(id){
-  if(confirm('¿Eliminar este gasto?')){ try{ await deleteDoc(doc(db,'gastos',id)); }catch(err){ alert('No se pudo eliminar: '+err.message); } }
+  const intento = prompt('Para eliminar, ingresa el PIN:');
+  if(intento===null) return;            // canceló
+  if(intento!==PIN_ELIMINAR){ alert('PIN incorrecto. No se eliminó nada.'); return; }
+  if(confirm('¿Seguro que quieres eliminar este gasto?')){
+    try{ await deleteDoc(doc(db,'gastos',id)); }
+    catch(err){ alert('No se pudo eliminar: '+err.message); }
+  }
 }
 function exportar(){
   const blob=new Blob([JSON.stringify(gastos,null,2)],{type:'application/json'});
