@@ -75,6 +75,26 @@
   .loader-sub{color:var(--muted);font-size:13px;margin-top:-10px}
   .paw{font-size:30px;animation:bob 1.2s ease-in-out infinite}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+  .edit{background:transparent;border:none;color:var(--accent2);cursor:pointer;font-size:15px;opacity:.6;margin-right:4px}
+  .edit:hover{opacity:1}
+  /* Filtros */
+  .filtros{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:center}
+  .filtros input,.filtros select{background:var(--card2);border:1px solid var(--line);border-radius:10px;
+    color:var(--txt);padding:9px 12px;font-size:13px;outline:none;font-family:inherit}
+  .filtros input:focus,.filtros select:focus{border-color:var(--accent)}
+  .filtros .search{flex:1;min-width:180px}
+  .filtros .limpiar{background:transparent;border:1px solid var(--line);color:var(--muted);cursor:pointer;border-radius:10px;padding:9px 14px;font-size:13px}
+  .filtros .limpiar:hover{color:var(--txt)}
+  th.sortable{cursor:pointer;user-select:none;white-space:nowrap}
+  th.sortable:hover{color:var(--txt)}
+  th .arrow{font-size:10px;opacity:.8;margin-left:3px}
+  .hora{color:var(--muted);font-size:11px}
+  /* Modal editar */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:70;display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
+  .modal.open{display:flex}
+  .modal-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;max-width:760px;width:100%}
+  .modal-card h2{font-size:18px;margin:0 0 18px}
+  .modal-actions{margin-top:18px;display:flex;gap:10px}
 </style>
 </head>
 <body>
@@ -126,21 +146,33 @@
     <button class="btn btn-sec" onclick="exportar()">Exportar datos (backup)</button>
   </div>
 
+  <div class="filtros">
+    <input class="search" id="f-buscar" placeholder="🔍 Buscar en detalle, vet, método…" oninput="render()">
+    <select id="f-estado" onchange="render()">
+      <option value="">Todos los estados</option>
+      <option value="pagado">Pagado</option>
+      <option value="pendiente">Pendiente</option>
+    </select>
+    <select id="f-categoria" onchange="render()"><option value="">Todas las categorías</option></select>
+    <select id="f-persona" onchange="render()"><option value="">Todos (pedido por)</option></select>
+    <button class="limpiar" onclick="limpiarFiltros()">Limpiar filtros</button>
+  </div>
+
   <div class="tbl-wrap">
     <table id="tabla">
       <thead>
         <tr>
           <th>#</th>
           <th>Estado</th>
-          <th>Fecha</th>
-          <th>Categoría</th>
+          <th class="sortable" data-sort="creado">Fecha y hora <span class="arrow" data-arrow="creado"></span></th>
+          <th class="sortable" data-sort="categoria">Categoría <span class="arrow" data-arrow="categoria"></span></th>
           <th>Detalle</th>
-          <th>Monto</th>
+          <th class="sortable" data-sort="monto">Monto <span class="arrow" data-arrow="monto"></span></th>
           <th>Pedido por</th>
           <th>Veterinario</th>
           <th>Método pago</th>
           <th>Comprobante</th>
-          <th></th>
+          <th>Acciones</th>
         </tr>
       </thead>
       <tbody id="cuerpo">
@@ -152,11 +184,36 @@
   <p class="disc">Los gastos se guardan en la nube (Firebase) y se sincronizan en tiempo real en todos los dispositivos.</p>
 </div>
 
+<div class="modal" id="modal">
+  <div class="modal-card">
+    <h2>✎ Editar gasto</h2>
+    <div class="fgrid f">
+      <div><label>Estado</label>
+        <select id="e-estado"><option value="pagado">Pagado</option><option value="pendiente">Pendiente</option></select></div>
+      <div><label>Fecha</label><input type="date" id="e-fecha"></div>
+      <div><label>Categoría</label><input list="cats" id="e-categoria"></div>
+      <div><label>Detalle</label><input type="text" id="e-detalle"></div>
+      <div><label>Monto</label><input type="number" id="e-monto" step="0.01" min="0"></div>
+      <div><label>Moneda</label><select id="e-moneda"><option value="S/">S/ (soles)</option><option value="USD">USD (dólares)</option></select></div>
+      <div><label>Pedido por</label><input list="pers" id="e-pedidoPor"></div>
+      <div><label>Veterinario / Clínica</label><input type="text" id="e-vet"></div>
+      <div><label>Método de pago</label><input list="mets" id="e-metodo"></div>
+      <div><label>Comprobante (reemplazar imagen)</label>
+        <input type="file" id="e-img" accept="image/*" onchange="previewEdit(event)">
+        <img id="e-preview" class="preview" alt="preview"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="guardarEdicion()">Guardar cambios</button>
+      <button class="btn btn-sec" onclick="cerrarModal()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <div class="lb" id="lb" onclick="this.classList.remove('open')"><img id="lbImg" src="" alt=""></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, setDoc, getDocs, query, orderBy }
+import { getFirestore, collection, onSnapshot, addDoc, deleteDoc, doc, setDoc, updateDoc, getDocs, query, orderBy }
   from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -190,9 +247,9 @@ async function initSeed(){
 // ===== ESCUCHA EN TIEMPO REAL =====
 function ocultarLoader(){ const l=document.getElementById('loader'); if(l) l.classList.add('hide'); }
 function escuchar(){
-  const q = query(col, orderBy('creado','asc'));
-  onSnapshot(q, snap=>{
+  onSnapshot(col, snap=>{
     gastos = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    poblarFiltros();
     render();
     ocultarLoader();
   }, err=>{
@@ -202,16 +259,75 @@ function escuchar(){
   });
 }
 
+// ===== ORDEN Y FILTROS =====
+let sortKey='creado', sortDir='desc';  // por defecto: más reciente arriba
+function setSort(key){
+  if(sortKey===key){ sortDir = sortDir==='asc'?'desc':'asc'; }
+  else { sortKey=key; sortDir = key==='creado'?'desc':'asc'; }
+  render();
+}
+function poblarFiltros(){
+  const cats=[...new Set(gastos.map(g=>g.categoria).filter(Boolean))].sort();
+  const pers=[...new Set(gastos.map(g=>g.pedidoPor).filter(Boolean))].sort();
+  const selC=document.getElementById('f-categoria'), selP=document.getElementById('f-persona');
+  const curC=selC.value, curP=selP.value;
+  selC.innerHTML='<option value="">Todas las categorías</option>'+cats.map(c=>`<option>${c}</option>`).join('');
+  selP.innerHTML='<option value="">Todos (pedido por)</option>'+pers.map(p=>`<option>${p}</option>`).join('');
+  selC.value=curC; selP.value=curP;
+}
+function aplicarFiltros(lista){
+  const txt=document.getElementById('f-buscar').value.trim().toLowerCase();
+  const est=document.getElementById('f-estado').value;
+  const cat=document.getElementById('f-categoria').value;
+  const per=document.getElementById('f-persona').value;
+  return lista.filter(g=>{
+    if(est && g.estado!==est) return false;
+    if(cat && g.categoria!==cat) return false;
+    if(per && g.pedidoPor!==per) return false;
+    if(txt){
+      const blob=[g.detalle,g.vet,g.metodo,g.categoria,g.pedidoPor].join(' ').toLowerCase();
+      if(!blob.includes(txt)) return false;
+    }
+    return true;
+  });
+}
+function ordenar(lista){
+  const dir = sortDir==='asc'?1:-1;
+  return [...lista].sort((a,b)=>{
+    let va=a[sortKey], vb=b[sortKey];
+    if(sortKey==='monto'){ va=+va||0; vb=+vb||0; }
+    if(sortKey==='creado'){ va=+va||0; vb=+vb||0; }
+    if(sortKey==='categoria'){ va=(va||'').toLowerCase(); vb=(vb||'').toLowerCase(); }
+    return va<vb?-1*dir : va>vb?1*dir : 0;
+  });
+}
+function fechaHora(g){
+  // usa 'creado' (timestamp) si existe; si no, solo la fecha
+  if(g.creado){
+    const d=new Date(+g.creado);
+    const f=d.toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit',year:'numeric'});
+    const h=d.toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'});
+    return `${f}<div class="hora">${h}</div>`;
+  }
+  return g.fecha||'—';
+}
+
 // ===== RENDER =====
 function fmt(n){return n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function render(){
   const tb=document.getElementById('cuerpo');
   tb.innerHTML='';
+  // totales sobre TODOS los gastos (no filtrados)
   let paidPen=0, pendPen=0, paidUsd=0, pendUsd=0;
-  gastos.forEach((g,i)=>{
+  gastos.forEach(g=>{
     const m=+g.monto||0;
     if((g.moneda||'S/')==='S/'){ g.estado==='pagado'?paidPen+=m:pendPen+=m; }
     else { g.estado==='pagado'?paidUsd+=m:pendUsd+=m; }
+  });
+  // lista visible = filtrada + ordenada
+  const visibles = ordenar(aplicarFiltros(gastos));
+  visibles.forEach((g,i)=>{
+    const m=+g.monto||0;
     const tr=document.createElement('tr');
     const badge = g.estado==='pagado'
       ? '<span class="badge b-paid">Pagado</span>'
@@ -223,7 +339,7 @@ function render(){
     tr.innerHTML=`
       <td>${i+1}</td>
       <td>${badge}</td>
-      <td class="fecha">${g.fecha||'—'}</td>
+      <td class="fecha">${fechaHora(g)}</td>
       <td>${cat}</td>
       <td>${g.detalle||'—'}</td>
       <td class="monto">${g.moneda||'S/'} ${fmt(m)}</td>
@@ -231,16 +347,27 @@ function render(){
       <td>${g.vet||'—'}</td>
       <td>${g.metodo||'—'}</td>
       <td>${img}</td>
-      <td><button class="del" title="Eliminar" data-id="${g.id}">✕</button></td>`;
+      <td style="white-space:nowrap">
+        <button class="edit" title="Editar" data-edit="${g.id}">✎</button>
+        <button class="del" title="Eliminar" data-id="${g.id}">✕</button></td>`;
     tb.appendChild(tr);
   });
+  if(visibles.length===0){
+    tb.innerHTML='<tr><td colspan="11" style="color:var(--muted);padding:20px;text-align:center">No hay gastos que coincidan con el filtro.</td></tr>';
+  }
   document.getElementById('tPaidPen').textContent='S/ '+fmt(paidPen)+(paidUsd?`  ·  $${fmt(paidUsd)}`:'');
   document.getElementById('tPendPen').textContent='S/ '+fmt(pendPen)+(pendUsd?`  ·  $${fmt(pendUsd)}`:'');
   document.getElementById('tCount').textContent=gastos.length;
-  document.getElementById('tLast').textContent=gastos.length?gastos[gastos.length-1].fecha:'—';
+  const ult=[...gastos].sort((a,b)=>(+b.creado||0)-(+a.creado||0))[0];
+  document.getElementById('tLast').textContent=ult?fechaHora(ult).replace(/<[^>]+>/g,' ').trim():'—';
+  // flechas de orden
+  document.querySelectorAll('[data-arrow]').forEach(s=>{
+    s.textContent = s.dataset.arrow===sortKey ? (sortDir==='asc'?'▲':'▼') : '';
+  });
   // enlazar acciones
   tb.querySelectorAll('.thumb').forEach(el=>el.onclick=()=>zoom(el.dataset.src));
   tb.querySelectorAll('.del').forEach(el=>el.onclick=()=>borrar(el.dataset.id));
+  tb.querySelectorAll('.edit').forEach(el=>el.onclick=()=>abrirEdicion(el.dataset.edit));
 }
 
 // ===== IMAGEN: previsualizar y convertir a base64 =====
@@ -294,6 +421,58 @@ async function borrar(id){
     catch(err){ alert('No se pudo eliminar: '+err.message); }
   }
 }
+// ===== EDITAR GASTO =====
+let editId=null, editImg=null; // editImg: null = no cambiar, string = nueva imagen
+function abrirEdicion(id){
+  const g=gastos.find(x=>x.id===id); if(!g) return;
+  editId=id; editImg=null;
+  document.getElementById('e-estado').value=g.estado||'pagado';
+  document.getElementById('e-fecha').value=g.fecha||new Date().toISOString().slice(0,10);
+  document.getElementById('e-categoria').value=g.categoria||'';
+  document.getElementById('e-detalle').value=g.detalle||'';
+  document.getElementById('e-monto').value=g.monto||'';
+  document.getElementById('e-moneda').value=g.moneda||'S/';
+  document.getElementById('e-pedidoPor').value=g.pedidoPor||'';
+  document.getElementById('e-vet').value=g.vet||'';
+  document.getElementById('e-metodo').value=g.metodo||'';
+  document.getElementById('e-img').value='';
+  const p=document.getElementById('e-preview');
+  if(g.img){ p.src=g.img; p.style.display='block'; } else { p.style.display='none'; }
+  document.getElementById('modal').classList.add('open');
+}
+function previewEdit(e){
+  const file=e.target.files[0]; if(!file) return;
+  if(file.size > 700*1024){ alert('La imagen pesa más de 700 KB. Usa una más liviana.'); e.target.value=''; return; }
+  const r=new FileReader();
+  r.onload=ev=>{editImg=ev.target.result;const p=document.getElementById('e-preview');p.src=editImg;p.style.display='block';};
+  r.readAsDataURL(file);
+}
+async function guardarEdicion(){
+  if(!editId) return;
+  const datos={
+    estado:document.getElementById('e-estado').value,
+    fecha:document.getElementById('e-fecha').value,
+    categoria:document.getElementById('e-categoria').value.trim(),
+    detalle:document.getElementById('e-detalle').value.trim(),
+    monto:+document.getElementById('e-monto').value||0,
+    moneda:document.getElementById('e-moneda').value,
+    pedidoPor:document.getElementById('e-pedidoPor').value.trim(),
+    vet:document.getElementById('e-vet').value.trim(),
+    metodo:document.getElementById('e-metodo').value.trim()
+  };
+  if(editImg!==null) datos.img=editImg; // solo si eligió nueva imagen
+  try{ await updateDoc(doc(db,'gastos',editId), datos); cerrarModal(); }
+  catch(err){ alert('No se pudo guardar: '+err.message); }
+}
+function cerrarModal(){ document.getElementById('modal').classList.remove('open'); editId=null; editImg=null; }
+function limpiarFiltros(){
+  document.getElementById('f-buscar').value='';
+  document.getElementById('f-estado').value='';
+  document.getElementById('f-categoria').value='';
+  document.getElementById('f-persona').value='';
+  render();
+}
+
 function exportar(){
   const blob=new Blob([JSON.stringify(gastos,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -305,6 +484,16 @@ function zoom(src){const lb=document.getElementById('lb');document.getElementByI
 window.agregarGasto=agregarGasto;
 window.exportar=exportar;
 window.previewImg=previewImg;
+window.render=render;
+window.limpiarFiltros=limpiarFiltros;
+window.guardarEdicion=guardarEdicion;
+window.cerrarModal=cerrarModal;
+window.previewEdit=previewEdit;
+
+// orden al hacer clic en cabeceras
+document.querySelectorAll('th.sortable').forEach(th=>th.onclick=()=>setSort(th.dataset.sort));
+// cerrar modal al clic fuera de la tarjeta
+document.getElementById('modal').addEventListener('click',e=>{ if(e.target.id==='modal') cerrarModal(); });
 
 // fecha de hoy por defecto
 document.getElementById('i-fecha').value=new Date().toISOString().slice(0,10);
