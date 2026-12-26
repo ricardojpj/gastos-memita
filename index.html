@@ -22,8 +22,8 @@
   .tcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
   .tcard .k{font-size:12px;color:var(--muted)}
   .tcard .v{font-size:24px;font-weight:700;margin-top:4px}
-  .tbl-wrap{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-  table{width:100%;border-collapse:collapse;font-size:14px}
+  .tbl-wrap{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px;min-width:960px}
   th{background:var(--card2);text-align:left;padding:12px 14px;font-size:12px;letter-spacing:.4px;
     text-transform:uppercase;color:var(--muted);white-space:nowrap}
   td{padding:13px 14px;border-top:1px solid var(--line);vertical-align:top}
@@ -132,8 +132,6 @@
       <div><label>Detalle</label><input type="text" id="i-detalle" placeholder="Descripción del gasto"></div>
       <div><label>Monto</label><input type="number" id="i-monto" step="0.01" min="0" placeholder="0.00"></div>
       <div><label>Moneda</label><select id="i-moneda"><option value="S/">S/ (soles)</option><option value="USD">USD (dólares)</option></select></div>
-      <div><label>Pedido por</label><input list="pers" id="i-pedidoPor" placeholder="Ej: Jimena">
-        <datalist id="pers"><option value="Jimena"></datalist></div>
       <div><label>Veterinario / Clínica</label><input type="text" id="i-vet" placeholder="Ej: Neurokivet SAC"></div>
       <div><label>Método de pago</label>
         <input list="mets" id="i-metodo" placeholder="Ej: Transferencia BCP">
@@ -154,7 +152,6 @@
       <option value="pendiente">Pendiente</option>
     </select>
     <select id="f-categoria" onchange="render()"><option value="">Todas las categorías</option></select>
-    <select id="f-persona" onchange="render()"><option value="">Todos (pedido por)</option></select>
     <button class="limpiar" onclick="limpiarFiltros()">Limpiar filtros</button>
   </div>
 
@@ -168,7 +165,6 @@
           <th class="sortable" data-sort="categoria">Categoría <span class="arrow" data-arrow="categoria"></span></th>
           <th>Detalle</th>
           <th class="sortable" data-sort="monto">Monto <span class="arrow" data-arrow="monto"></span></th>
-          <th>Pedido por</th>
           <th>Veterinario</th>
           <th>Método pago</th>
           <th>Comprobante</th>
@@ -195,7 +191,6 @@
       <div><label>Detalle</label><input type="text" id="e-detalle"></div>
       <div><label>Monto</label><input type="number" id="e-monto" step="0.01" min="0"></div>
       <div><label>Moneda</label><select id="e-moneda"><option value="S/">S/ (soles)</option><option value="USD">USD (dólares)</option></select></div>
-      <div><label>Pedido por</label><input list="pers" id="e-pedidoPor"></div>
       <div><label>Veterinario / Clínica</label><input type="text" id="e-vet"></div>
       <div><label>Método de pago</label><input list="mets" id="e-metodo"></div>
       <div><label>Comprobante (reemplazar imagen)</label>
@@ -230,8 +225,8 @@ const col = collection(db, "gastos");
 
 // ===== GASTOS SEMILLA (se suben a Firestore la primera vez) =====
 const seed = [
-  {orden:1, estado:'pagado', fecha:'2026-12-26', categoria:'Lectura de resultados', detalle:'Pago para agendar la lectura de resultados de los chequeos de la Memita', monto:35, moneda:'S/', pedidoPor:'Jimena', vet:'Clínica Veterinaria Neurokivet SAC (RUC 20605996192)', metodo:'Transferencia BCP · Op. 01451577', img:'depositos/2026-12-26_neurokivet_35.png'},
-  {orden:2, estado:'pagado', fecha:'2026-12-26', categoria:'Medicinas y consulta', detalle:'Medicinas y consulta de la Memita', monto:310.40, moneda:'S/', pedidoPor:'Jimena', vet:'Vet de Jimena', metodo:'Yape/Plin · Op. 1842173', img:'depositos/2026-12-26_yape_310_40_op1842173.png'},
+  {estado:'pagado', fecha:'2026-12-26', categoria:'Lectura de resultados', detalle:'Pago para agendar la lectura de resultados de los chequeos de la Memita', monto:35, moneda:'S/', vet:'Clínica Veterinaria Neurokivet SAC (RUC 20605996192)', metodo:'Transferencia BCP · Op. 01451577', img:'depositos/2026-12-26_neurokivet_35.png', creado:1798300620000},
+  {estado:'pagado', fecha:'2026-12-26', categoria:'Medicinas y consulta', detalle:'Pregabalina (S/ 10.40), 2 Rx recetas (S/ 180) y Consulta de neurología (S/ 120)', monto:310.40, moneda:'S/', vet:'Vet de Jimena', metodo:'Yape/Plin · Op. 1842173', img:'depositos/2026-12-26_yape_310_40_op1842173.png', creado:1798303680000},
 ];
 
 let gastos = []; // [{id, ...datos}]
@@ -255,7 +250,7 @@ function escuchar(){
   }, err=>{
     ocultarLoader();
     document.getElementById('cuerpo').innerHTML=
-      `<tr><td colspan="11" style="color:#f5a742;padding:20px">No se pudo conectar a la base de datos. Revisa las reglas de Firestore. (${err.code})</td></tr>`;
+      `<tr><td colspan="10" style="color:#f5a742;padding:20px">No se pudo conectar a la base de datos. Revisa las reglas de Firestore. (${err.code})</td></tr>`;
   });
 }
 
@@ -268,24 +263,20 @@ function setSort(key){
 }
 function poblarFiltros(){
   const cats=[...new Set(gastos.map(g=>g.categoria).filter(Boolean))].sort();
-  const pers=[...new Set(gastos.map(g=>g.pedidoPor).filter(Boolean))].sort();
-  const selC=document.getElementById('f-categoria'), selP=document.getElementById('f-persona');
-  const curC=selC.value, curP=selP.value;
+  const selC=document.getElementById('f-categoria');
+  const curC=selC.value;
   selC.innerHTML='<option value="">Todas las categorías</option>'+cats.map(c=>`<option>${c}</option>`).join('');
-  selP.innerHTML='<option value="">Todos (pedido por)</option>'+pers.map(p=>`<option>${p}</option>`).join('');
-  selC.value=curC; selP.value=curP;
+  selC.value=curC;
 }
 function aplicarFiltros(lista){
   const txt=document.getElementById('f-buscar').value.trim().toLowerCase();
   const est=document.getElementById('f-estado').value;
   const cat=document.getElementById('f-categoria').value;
-  const per=document.getElementById('f-persona').value;
   return lista.filter(g=>{
     if(est && g.estado!==est) return false;
     if(cat && g.categoria!==cat) return false;
-    if(per && g.pedidoPor!==per) return false;
     if(txt){
-      const blob=[g.detalle,g.vet,g.metodo,g.categoria,g.pedidoPor].join(' ').toLowerCase();
+      const blob=[g.detalle,g.vet,g.metodo,g.categoria].join(' ').toLowerCase();
       if(!blob.includes(txt)) return false;
     }
     return true;
@@ -343,7 +334,6 @@ function render(){
       <td>${cat}</td>
       <td>${g.detalle||'—'}</td>
       <td class="monto">${g.moneda||'S/'} ${fmt(m)}</td>
-      <td>${g.pedidoPor||'—'}</td>
       <td>${g.vet||'—'}</td>
       <td>${g.metodo||'—'}</td>
       <td>${img}</td>
@@ -353,7 +343,7 @@ function render(){
     tb.appendChild(tr);
   });
   if(visibles.length===0){
-    tb.innerHTML='<tr><td colspan="11" style="color:var(--muted);padding:20px;text-align:center">No hay gastos que coincidan con el filtro.</td></tr>';
+    tb.innerHTML='<tr><td colspan="10" style="color:var(--muted);padding:20px;text-align:center">No hay gastos que coincidan con el filtro.</td></tr>';
   }
   document.getElementById('tPaidPen').textContent='S/ '+fmt(paidPen)+(paidUsd?`  ·  $${fmt(paidUsd)}`:'');
   document.getElementById('tPendPen').textContent='S/ '+fmt(pendPen)+(pendUsd?`  ·  $${fmt(pendUsd)}`:'');
@@ -396,7 +386,6 @@ async function agregarGasto(){
     detalle:detalle,
     monto:+monto,
     moneda:document.getElementById('i-moneda').value,
-    pedidoPor:document.getElementById('i-pedidoPor').value.trim(),
     vet:document.getElementById('i-vet').value.trim(),
     metodo:document.getElementById('i-metodo').value.trim(),
     img:imgData,
@@ -406,7 +395,7 @@ async function agregarGasto(){
   catch(err){ alert('No se pudo guardar: '+err.message); }
 }
 function limpiar(){
-  ['i-categoria','i-detalle','i-monto','i-pedidoPor','i-vet','i-metodo'].forEach(id=>document.getElementById(id).value='');
+  ['i-categoria','i-detalle','i-monto','i-vet','i-metodo'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('i-img').value='';
   imgData='';
   document.getElementById('i-preview').style.display='none';
@@ -432,7 +421,6 @@ function abrirEdicion(id){
   document.getElementById('e-detalle').value=g.detalle||'';
   document.getElementById('e-monto').value=g.monto||'';
   document.getElementById('e-moneda').value=g.moneda||'S/';
-  document.getElementById('e-pedidoPor').value=g.pedidoPor||'';
   document.getElementById('e-vet').value=g.vet||'';
   document.getElementById('e-metodo').value=g.metodo||'';
   document.getElementById('e-img').value='';
@@ -456,7 +444,6 @@ async function guardarEdicion(){
     detalle:document.getElementById('e-detalle').value.trim(),
     monto:+document.getElementById('e-monto').value||0,
     moneda:document.getElementById('e-moneda').value,
-    pedidoPor:document.getElementById('e-pedidoPor').value.trim(),
     vet:document.getElementById('e-vet').value.trim(),
     metodo:document.getElementById('e-metodo').value.trim()
   };
@@ -469,7 +456,6 @@ function limpiarFiltros(){
   document.getElementById('f-buscar').value='';
   document.getElementById('f-estado').value='';
   document.getElementById('f-categoria').value='';
-  document.getElementById('f-persona').value='';
   render();
 }
 
