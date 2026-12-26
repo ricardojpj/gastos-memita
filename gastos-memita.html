@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gastos Veterinarios — La Memita 🐾</title>
+<style>
+  :root{
+    --bg:#0f1216; --card:#181d24; --card2:#1f2730; --line:#2b333d;
+    --txt:#e9eef5; --muted:#93a0b0; --accent:#ff8fb3; --accent2:#7cc4ff;
+    --paid:#4cc38a; --pend:#f5a742; --paid-bg:rgba(76,195,138,.14); --pend-bg:rgba(245,167,66,.14);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(1200px 600px at 20% -10%,#1b2230,#0d1014);color:var(--txt);min-height:100vh;padding:26px 16px}
+  .wrap{max-width:1080px;margin:0 auto}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+  h1{font-size:26px;margin:0}
+  .sub{color:var(--muted);font-size:14px;margin:2px 0 22px}
+  .totals{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
+  @media(max-width:640px){.totals{grid-template-columns:1fr 1fr}}
+  .tcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .tcard .k{font-size:12px;color:var(--muted)}
+  .tcard .v{font-size:24px;font-weight:700;margin-top:4px}
+  .tbl-wrap{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{background:var(--card2);text-align:left;padding:12px 14px;font-size:12px;letter-spacing:.4px;
+    text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  td{padding:13px 14px;border-top:1px solid var(--line);vertical-align:top}
+  tr:hover td{background:rgba(255,255,255,.02)}
+  .badge{display:inline-block;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:700}
+  .b-paid{background:var(--paid-bg);color:var(--paid)}
+  .b-pend{background:var(--pend-bg);color:var(--pend)}
+  .cat{display:inline-block;padding:2px 9px;border-radius:7px;font-size:12px;background:rgba(124,196,255,.14);color:var(--accent2)}
+  .monto{font-weight:700;white-space:nowrap}
+  .fecha{color:var(--muted);white-space:nowrap}
+  .thumb{width:54px;height:54px;border-radius:10px;object-fit:cover;border:1px solid var(--line);cursor:zoom-in;transition:.15s}
+  .thumb:hover{transform:scale(1.05);border-color:var(--accent)}
+  .no-img{width:54px;height:54px;border-radius:10px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;text-align:center}
+  .notas{color:var(--muted);font-size:13px;max-width:200px}
+  /* Lightbox */
+  .lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:50;padding:30px;cursor:zoom-out}
+  .lb.open{display:flex}
+  .lb img{max-width:92vw;max-height:92vh;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .disc{font-size:12px;color:var(--muted);margin-top:18px;text-align:center}
+  caption{display:none}
+  /* Formulario */
+  .form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:22px}
+  .form h2{font-size:15px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
+  .fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media(max-width:760px){.fgrid{grid-template-columns:1fr 1fr}}
+  @media(max-width:480px){.fgrid{grid-template-columns:1fr}}
+  .f label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  .f input,.f select,.f textarea{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:10px;
+    color:var(--txt);padding:10px 12px;font-size:14px;outline:none;font-family:inherit}
+  .f input:focus,.f select:focus{border-color:var(--accent)}
+  .f input[type=file]{padding:8px;font-size:12px}
+  .preview{margin-top:8px;width:60px;height:60px;border-radius:10px;object-fit:cover;border:1px solid var(--line);display:none}
+  .btn{margin-top:16px;background:linear-gradient(135deg,var(--accent),#ff6f9f);color:#2a0f1a;border:none;
+    border-radius:10px;padding:12px 22px;font-size:14px;font-weight:700;cursor:pointer}
+  .btn:hover{opacity:.92}
+  .btn-sec{background:transparent;border:1px solid var(--line);color:var(--muted);margin-left:8px}
+  .del{background:transparent;border:none;color:var(--pend);cursor:pointer;font-size:16px;opacity:.6}
+  .del:hover{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="font-size:34px">🐾</div>
+    <div>
+      <h1>Gastos de la Memita</h1>
+      <p class="sub">Chequeos y gastos veterinarios · registro de pagos</p>
+    </div>
+  </header>
+
+  <div class="totals">
+    <div class="tcard"><div class="k">Total pagado (S/)</div><div class="v" style="color:var(--paid)" id="tPaidPen">S/ 0.00</div></div>
+    <div class="tcard"><div class="k">Pendiente (S/)</div><div class="v" style="color:var(--pend)" id="tPendPen">S/ 0.00</div></div>
+    <div class="tcard"><div class="k"># de gastos</div><div class="v" id="tCount">0</div></div>
+    <div class="tcard"><div class="k">Último registro</div><div class="v" id="tLast" style="font-size:18px">—</div></div>
+  </div>
+
+  <div class="form">
+    <h2>➕ Agregar gasto</h2>
+    <div class="fgrid f">
+      <div><label>Estado</label>
+        <select id="i-estado"><option value="pagado">Pagado</option><option value="pendiente">Pendiente</option></select></div>
+      <div><label>Fecha</label><input type="date" id="i-fecha"></div>
+      <div><label>Categoría</label>
+        <input list="cats" id="i-categoria" placeholder="Ej: Consulta, Vacuna…">
+        <datalist id="cats"><option value="Consulta"><option value="Vacuna"><option value="Examen de sangre"><option value="Análisis"><option value="Lectura de resultados"><option value="Medicinas"><option value="Cirugía"><option value="Hospitalización"><option value="Otro"></datalist></div>
+      <div><label>Detalle</label><input type="text" id="i-detalle" placeholder="Descripción del gasto"></div>
+      <div><label>Monto</label><input type="number" id="i-monto" step="0.01" min="0" placeholder="0.00"></div>
+      <div><label>Moneda</label><select id="i-moneda"><option value="S/">S/ (soles)</option><option value="USD">USD (dólares)</option></select></div>
+      <div><label>Pedido por</label><input list="pers" id="i-pedidoPor" placeholder="Ej: Jimena">
+        <datalist id="pers"><option value="Jimena"></datalist></div>
+      <div><label>Veterinario / Clínica</label><input type="text" id="i-vet" placeholder="Ej: Neurokivet SAC"></div>
+      <div><label>Método de pago</label>
+        <input list="mets" id="i-metodo" placeholder="Ej: Transferencia BCP">
+        <datalist id="mets"><option value="Transferencia BCP"><option value="Transferencia Interbank"><option value="Yape"><option value="Plin"><option value="Efectivo"><option value="Tarjeta"></datalist></div>
+      <div><label>Comprobante (imagen)</label>
+        <input type="file" id="i-img" accept="image/*" onchange="previewImg(event)">
+        <img id="i-preview" class="preview" alt="preview"></div>
+    </div>
+    <button class="btn" onclick="agregarGasto()">Guardar gasto</button>
+    <button class="btn btn-sec" onclick="exportar()">Exportar datos (backup)</button>
+  </div>
+
+  <div class="tbl-wrap">
+    <table id="tabla">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Estado</th>
+          <th>Fecha</th>
+          <th>Categoría</th>
+          <th>Detalle</th>
+          <th>Monto</th>
+          <th>Pedido por</th>
+          <th>Veterinario</th>
+          <th>Método pago</th>
+          <th>Comprobante</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="cuerpo">
+        <!-- Las filas de gastos se agregan aquí -->
+      </tbody>
+    </table>
+  </div>
+
+  <p class="disc">Las imágenes de los depósitos se guardan en la carpeta <b>depositos/</b> junto a este archivo.</p>
+</div>
+
+<div class="lb" id="lb" onclick="this.classList.remove('open')"><img id="lbImg" src="" alt=""></div>
+
+<script>
+// ===== DATOS SEMILLA (gastos ya registrados por mí) =====
+const seed = [
+  {estado:'pagado', fecha:'2026-12-26', categoria:'Lectura de resultados', detalle:'Pago para agendar la lectura de resultados de los chequeos de la Memita', monto:35, moneda:'S/', pedidoPor:'Jimena', vet:'Clínica Veterinaria Neurokivet SAC (RUC 20605996192)', metodo:'Transferencia BCP · Op. 01451577', img:'depositos/2026-12-26_neurokivet_35.png'},
+  {estado:'pagado', fecha:'2026-12-26', categoria:'Medicinas y consulta', detalle:'Medicinas y consulta de la Memita', monto:310.40, moneda:'S/', pedidoPor:'Jimena', vet:'Vet de Jimena', metodo:'Yape/Plin · Op. 1842173', img:'depositos/2026-12-26_yape_310_40_op1842173.png'},
+];
+
+// ===== CARGA: semilla + lo guardado en el navegador =====
+const KEY='gastosMemita';
+let extra = JSON.parse(localStorage.getItem(KEY) || '[]');
+let gastos = [...seed, ...extra];
+
+function guardar(){ localStorage.setItem(KEY, JSON.stringify(extra)); }
+
+// ===== RENDER =====
+function fmt(n){return n.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function render(){
+  gastos=[...seed,...extra];
+  const tb=document.getElementById('cuerpo');
+  tb.innerHTML='';
+  let paidPen=0, pendPen=0, paidUsd=0, pendUsd=0;
+  gastos.forEach((g,i)=>{
+    const m=+g.monto||0;
+    if((g.moneda||'S/')==='S/'){ g.estado==='pagado'?paidPen+=m:pendPen+=m; }
+    else { g.estado==='pagado'?paidUsd+=m:pendUsd+=m; }
+    const tr=document.createElement('tr');
+    const badge = g.estado==='pagado'
+      ? '<span class="badge b-paid">Pagado</span>'
+      : '<span class="badge b-pend">Pendiente</span>';
+    const img = g.img
+      ? `<img class="thumb" src="${g.img}" alt="depósito" onclick="zoom('${g.img}')">`
+      : '<div class="no-img">sin<br>imagen</div>';
+    const cat = g.categoria ? `<span class="cat">${g.categoria}</span>` : '—';
+    // solo los agregados por el usuario se pueden borrar (índice en 'extra')
+    const extraIdx = i - seed.length;
+    const delBtn = extraIdx>=0 ? `<button class="del" title="Eliminar" onclick="borrar(${extraIdx})">✕</button>` : '';
+    tr.innerHTML=`
+      <td>${i+1}</td>
+      <td>${badge}</td>
+      <td class="fecha">${g.fecha||'—'}</td>
+      <td>${cat}</td>
+      <td>${g.detalle||'—'}</td>
+      <td class="monto">${g.moneda||'S/'} ${fmt(m)}</td>
+      <td>${g.pedidoPor||'—'}</td>
+      <td>${g.vet||'—'}</td>
+      <td>${g.metodo||'—'}</td>
+      <td>${img}</td>
+      <td>${delBtn}</td>`;
+    tb.appendChild(tr);
+  });
+  document.getElementById('tPaidPen').textContent='S/ '+fmt(paidPen)+(paidUsd?`  ·  $${fmt(paidUsd)}`:'');
+  document.getElementById('tPendPen').textContent='S/ '+fmt(pendPen)+(pendUsd?`  ·  $${fmt(pendUsd)}`:'');
+  document.getElementById('tCount').textContent=gastos.length;
+  document.getElementById('tLast').textContent=gastos.length?gastos[gastos.length-1].fecha:'—';
+}
+
+// ===== IMAGEN: previsualizar y convertir a base64 =====
+let imgData='';
+function previewImg(e){
+  const file=e.target.files[0];
+  if(!file){imgData='';document.getElementById('i-preview').style.display='none';return;}
+  const r=new FileReader();
+  r.onload=ev=>{imgData=ev.target.result;const p=document.getElementById('i-preview');p.src=imgData;p.style.display='block';};
+  r.readAsDataURL(file);
+}
+
+// ===== AGREGAR GASTO =====
+function agregarGasto(){
+  const monto=document.getElementById('i-monto').value;
+  const detalle=document.getElementById('i-detalle').value.trim();
+  if(!monto || !detalle){ alert('Ingresa al menos el detalle y el monto.'); return; }
+  const g={
+    estado:document.getElementById('i-estado').value,
+    fecha:document.getElementById('i-fecha').value || new Date().toISOString().slice(0,10),
+    categoria:document.getElementById('i-categoria').value.trim(),
+    detalle:detalle,
+    monto:+monto,
+    moneda:document.getElementById('i-moneda').value,
+    pedidoPor:document.getElementById('i-pedidoPor').value.trim(),
+    vet:document.getElementById('i-vet').value.trim(),
+    metodo:document.getElementById('i-metodo').value.trim(),
+    img:imgData
+  };
+  extra.push(g);
+  guardar(); render(); limpiar();
+}
+function limpiar(){
+  ['i-categoria','i-detalle','i-monto','i-pedidoPor','i-vet','i-metodo'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('i-img').value='';
+  imgData='';
+  document.getElementById('i-preview').style.display='none';
+}
+function borrar(idx){
+  if(confirm('¿Eliminar este gasto?')){ extra.splice(idx,1); guardar(); render(); }
+}
+function exportar(){
+  const blob=new Blob([JSON.stringify(extra,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='gastos-memita-backup.json';a.click();
+}
+function zoom(src){const lb=document.getElementById('lb');document.getElementById('lbImg').src=src;lb.classList.add('open');}
+// fecha de hoy por defecto
+document.getElementById('i-fecha').value=new Date().toISOString().slice(0,10);
+render();
+</script>
+</body>
+</html>
